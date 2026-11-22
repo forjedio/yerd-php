@@ -50,6 +50,14 @@
 #   9. PHP 8.6 only: phpredis from a pinned develop commit. 8.6 changed the session
 #        save-handler API (PS_OPEN_ARGS save_path is now zend_string *); phpredis
 #        develop handles it, the 6.3.0 release does not. Drop on the next release.
+#  10. ImageMagick pinned to $IMAGEMAGICK_PIN (yerd#280)
+#        config/pkg/lib/imagemagick.yml sources ImageMagick as an unpinned `ghtar`.
+#        7.1.2-36 (upstream afa2497cf8) dropped the "%d" page pattern from the
+#        Ghostscript output filename in coders/pdf.c, ps.c and xps.c, so multi-page
+#        PDF/PS/XPS reads only return page 1 (breaks spatie/pdf-to-image). Fixed
+#        upstream in c691d614f6 (ImageMagick#9124) but not yet released. Drop the
+#        pin once a release after 7.1.2-36 ships that fix. Also purges a
+#        cached/built non-pinned ImageMagick so reused trees pick the pin up.
 #
 # Not needed on v3 (handled upstream): the imap stray-tests-dir extract fix
 # (PhpExtensionPackage checks for config.m4) and the 8.6 micro patch set.
@@ -64,6 +72,8 @@ SWOOLE_PIN="v6.2.6"
 # phpredis develop @ 2026-11-19 — first commit with PHP 8.6 in CI (#3013/#3014);
 # no 8.6-capable release yet. 8.6 ONLY; earlier minors keep the released PIE source.
 REDIS_PHP86_SHA="a6ce1e60b3e81ce3b25174aa5aaefd5590dc64fd"
+# Last ImageMagick release before the multi-page Ghostscript regression (#10).
+IMAGEMAGICK_PIN="7.1.2-35"
 
 sha1() { if command -v sha1sum >/dev/null; then sha1sum "$1" | awk '{print $1}'; else shasum -a1 "$1" | awk '{print $1}'; fi; }
 
@@ -172,6 +182,44 @@ if [ "$MINOR" = "8.6" ]; then
     "      type: url
       url: 'https://github.com/phpredis/phpredis/archive/${REDIS_PHP86_SHA}.tar.gz'
 "
+fi
+
+# 10. ImageMagick -> $IMAGEMAGICK_PIN (yerd#280). `match` is tested against each
+# release's tarball_url (.../tarball/refs/tags/<tag>); per_page=100 keeps the
+# pinned tag reachable as newer releases land.
+patch_literal "imagemagick -> $IMAGEMAGICK_PIN" config/pkg/lib/imagemagick.yml \
+  '      repo: ImageMagick/ImageMagick
+' \
+  "      repo: ImageMagick/ImageMagick
+      match: '/${IMAGEMAGICK_PIN//./\\.}\$'
+      query: '?per_page=100'
+"
+# The pin alone doesn't take effect on a reused tree: v3 never re-downloads a
+# cached artifact when its source config changes, and skips building a library
+# whose outputs already exist in buildroot/. Purge any non-pinned ImageMagick so
+# it is re-downloaded, re-extracted and rebuilt. No-op on a clean/pinned tree.
+im_cached="$(cd "$SPC_DIR" && php -r '$f = "downloads/.cache.json"; if (!is_file($f)) exit;
+  $c = json_decode(file_get_contents($f), true) ?: [];
+  echo $c["imagemagick"]["source"]["version"] ?? "";')"
+im_built=""
+im_ver_h="$SPC_DIR/buildroot/include/ImageMagick-7/MagickCore/version.h"
+if [ -f "$im_ver_h" ]; then
+  im_built="$(sed -n 's/^#define MagickLibVersionText *"\(.*\)"/\1/p' "$im_ver_h")$(sed -n 's/^#define MagickLibAddendum *"\(.*\)"/\1/p' "$im_ver_h")"
+fi
+if { [ -n "$im_cached" ] && [ "$im_cached" != "$IMAGEMAGICK_PIN" ]; } || \
+   { [ -n "$im_built" ] && [ "$im_built" != "$IMAGEMAGICK_PIN" ]; }; then
+  echo "spc v3 patch: purging ImageMagick (cached=${im_cached:-none} built=${im_built:-none}) -> $IMAGEMAGICK_PIN"
+  (cd "$SPC_DIR" && php -r '$f = "downloads/.cache.json"; if (!is_file($f)) exit;
+    $c = json_decode(file_get_contents($f), true) ?: [];
+    unset($c["imagemagick"]);
+    file_put_contents($f, json_encode($c, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));')
+  rm -rf "$SPC_DIR/source/imagemagick" \
+         "$SPC_DIR/buildroot/include/ImageMagick-7" \
+         "$SPC_DIR"/buildroot/lib/ImageMagick-* \
+         "$SPC_DIR"/buildroot/lib/libMagick* \
+         "$SPC_DIR"/buildroot/lib/pkgconfig/ImageMagick*.pc \
+         "$SPC_DIR"/buildroot/lib/pkgconfig/Magick*.pc \
+         "$SPC_DIR"/buildroot/bin/Magick*-config
 fi
 
 # 5. SAPI executable link flags, per OS section of env.ini (only that section's
