@@ -172,7 +172,7 @@ bash "$here/apply-swoole-pin-patch.sh" "$SPC_DIR"
 # if it no-ops. See the script header for the full rationale.
 bash "$here/apply-swoole-stdext-patch.sh" "$SPC_DIR"
 
-# LEGACY ONLY — two source-level pins applied to the fresh spc checkout BEFORE any
+# LEGACY ONLY — three source-level pins applied to the fresh spc checkout BEFORE any
 # spc command reads its config. EOL minors need both; stable is unaffected and
 # left untouched. Each patch fails loud if it no-ops (an spc refactor must be
 # caught, not silently skipped).
@@ -185,6 +185,7 @@ bash "$here/apply-swoole-stdext-patch.sh" "$SPC_DIR"
 #      macro that 7.4/8.0's ext/libxml/libxml.c relies on, and spc's libxslt
 #      requires libxml2 >= 2.15.1 so it must drop back in lockstep. Patches
 #      config/source.json — MUST precede `spc download` so the pins are fetched.
+#   3. mongodb -> 1.20.1 (same script/file as 2): the newest driver needs PHP >= 8.1.
 if [ "${CHANNEL:-stable}" = "legacy" ]; then
   bash "$here/apply-legacy-cflags-patch.sh" "$SPC_DIR" "$OS"
   bash "$here/apply-legacy-libxml-patch.sh" "$SPC_DIR"

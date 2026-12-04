@@ -82,7 +82,9 @@ one channel never deletes the other's tarballs.
 Legacy also runs one extra build step: `apply-legacy-cflags-patch.sh` forces
 `-std=gnu17` for the php-src compile, because EOL minors bundle old K&R-style
 `libbcmath` that the compiler's new C23 default rejects (stable pins its own std
-and is unaffected). The `legacy` extension set otherwise stays provisional until
+and is unaffected). It also pins the mongodb driver to 1.20.1 (via
+`apply-legacy-libxml-patch.sh`), the last release that supports PHP 7.4/8.0,
+because every newer release needs PHP 8.1+. The `legacy` extension set otherwise stays provisional until
 the first CI build confirms what spc accepts on EOL PHP — the authoritative list
 is `php -m` on a shipped binary, not the requested set.
 

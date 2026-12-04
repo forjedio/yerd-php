@@ -77,7 +77,7 @@ if [ "$OS" = "windows" ]; then
   # an official bundled DLL, not PECL, but gets the same rule: startup errors are
   # suppressed above, so a php_ldap.dll missing its libsasl.dll would otherwise
   # fail silently.
-  for pe in redis apcu igbinary msgpack imagick ldap; do
+  for pe in redis apcu igbinary msgpack imagick ldap mongodb; do
     [ -f "$TREE/ext/php_${pe}.dll" ] || continue
     grep -iqx "$pe" <<<"$mods" || fail "extension '$pe' DLL is in the bundle but did not load"
   done
@@ -182,7 +182,7 @@ mods="$("$PHP" -m)"
 # Name mapping is not 1:1 with ext tokens, so we assert a critical, cleanly-named
 # subset — including the four the brief calls out explicitly (swoole,intl,opcache,curl).
 # Skip any that the active channel doesn't build (legacy drops swoole).
-for m in curl swoole intl ldap mbstring openssl sodium gd pdo_mysql pgsql redis zip ffi; do
+for m in curl swoole intl ldap mbstring openssl sodium gd pdo_mysql pgsql redis zip ffi mongodb; do
   has_ext "$m" || continue
   grep -iqx "$m" <<<"$mods" || fail "module '$m' missing from php -m"
 done

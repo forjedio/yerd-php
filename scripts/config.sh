@@ -51,7 +51,11 @@ LEGACY_MINORS="7.4 8.0 8.1"
 #
 # ffi (stable only, yerd#252): for php-vips/libvips. Native libs are NOT bundled, and
 # FPM needs ffi.enable=true from the daemon (default "preload" allows CLI only).
-STABLE_EXTENSIONS="apcu,bcmath,bz2,calendar,ctype,curl,dba,dom,exif,ffi,fileinfo,filter,ftp,gd,gmp,iconv,imagick,imap,intl,ldap,mbregex,mbstring,mysqli,mysqlnd,opcache,openssl,opentelemetry,pcntl,pdo,pdo_mysql,pdo_pgsql,pdo_sqlite,pgsql,phar,posix,protobuf,readline,redis,session,shmop,simplexml,soap,sockets,sodium,sqlite3,swoole,swoole-hook-mysql,sysvmsg,sysvsem,sysvshm,tokenizer,xml,xmlreader,xmlwriter,xsl,zip,zlib"
+#
+# mongodb (the PECL driver) builds statically with its bundled libmongoc (SSL via
+# openssl; icu/zstd/zlib via spc's lib-suggests). Stable takes spc v3's latest
+# release (ghrel, prefer-stable) — no pin. Legacy is pinned, see LEGACY_EXTENSIONS.
+STABLE_EXTENSIONS="apcu,bcmath,bz2,calendar,ctype,curl,dba,dom,exif,ffi,fileinfo,filter,ftp,gd,gmp,iconv,imagick,imap,intl,ldap,mbregex,mbstring,mongodb,mysqli,mysqlnd,opcache,openssl,opentelemetry,pcntl,pdo,pdo_mysql,pdo_pgsql,pdo_sqlite,pgsql,phar,posix,protobuf,readline,redis,session,shmop,simplexml,soap,sockets,sodium,sqlite3,swoole,swoole-hook-mysql,sysvmsg,sysvsem,sysvshm,tokenizer,xml,xmlreader,xmlwriter,xsl,zip,zlib"
 
 # --- Extension set — legacy (EOL minors) --------------------------------------
 # STABLE_EXTENSIONS minus the extensions that don't build uniformly across
@@ -67,6 +71,12 @@ STABLE_EXTENSIONS="apcu,bcmath,bz2,calendar,ctype,curl,dba,dom,exif,ffi,fileinfo
 # CI build — if spc rejects another ext on an EOL minor, trim it here.
 # ldap (yerd#235, see STABLE_EXTENSIONS) is likewise provisional on 7.4/8.0/8.1.
 #
+# mongodb stays on EVERY legacy minor but is PINNED to 1.20.1: 1.21+ and every 2.x
+# declare min PHP 8.1 (config.m4 hard-errors below 80100), so 1.20.1 is the last
+# release that builds on 7.4/8.0. Applied channel-wide (8.1 included) to keep ONE
+# uniform legacy recipe. The pin is hardcoded in apply-legacy-libxml-patch.sh (Unix
+# source.json rewrite) and in the legacy WINDOWS_PECL append below — keep in step.
+#
 # opcache and protobuf are SPECIAL cases and stay in this list: spc hard-fails
 # BOTH on 7.4 because each needs PHP >= 8.0 ("Statically compiled PHP with Zend
 # Opcache only available for PHP >= 8.0"; "The latest protobuf extension requires
@@ -74,7 +84,7 @@ STABLE_EXTENSIONS="apcu,bcmath,bz2,calendar,ctype,curl,dba,dom,exif,ffi,fileinfo
 # would needlessly regress 8.0/8.1, so instead they are stripped PER MINOR for 7.4
 # only — see extensions_for_minor() below, which every build/verify step MUST go
 # through rather than reading $EXTENSIONS directly.
-LEGACY_EXTENSIONS="apcu,bcmath,bz2,calendar,ctype,curl,dba,dom,exif,fileinfo,filter,ftp,gd,gmp,iconv,imagick,imap,intl,ldap,mbregex,mbstring,mysqli,mysqlnd,opcache,openssl,pcntl,pdo,pdo_mysql,pdo_pgsql,pdo_sqlite,pgsql,phar,posix,protobuf,readline,redis,session,shmop,simplexml,soap,sockets,sodium,sqlite3,sysvmsg,sysvsem,sysvshm,tokenizer,xml,xmlreader,xmlwriter,xsl,zip,zlib"
+LEGACY_EXTENSIONS="apcu,bcmath,bz2,calendar,ctype,curl,dba,dom,exif,fileinfo,filter,ftp,gd,gmp,iconv,imagick,imap,intl,ldap,mbregex,mbstring,mongodb,mysqli,mysqlnd,opcache,openssl,pcntl,pdo,pdo_mysql,pdo_pgsql,pdo_sqlite,pgsql,phar,posix,protobuf,readline,redis,session,shmop,simplexml,soap,sockets,sodium,sqlite3,sysvmsg,sysvsem,sysvshm,tokenizer,xml,xmlreader,xmlwriter,xsl,zip,zlib"
 
 # --- Windows extension set (repackage model, NOT spc) -------------------------
 # The Windows leg does NOT use static-php-cli (see the TARGETS note + §W below):
@@ -93,6 +103,15 @@ LEGACY_EXTENSIONS="apcu,bcmath,bz2,calendar,ctype,curl,dba,dom,exif,fileinfo,fil
 # Serializers (igbinary, msgpack) are listed FIRST so they load before redis/apcu,
 # which use them. Format: "<ext>:<version>".
 WINDOWS_PECL="igbinary:3.2.16 msgpack:3.0.1 redis:6.3.0 apcu:5.1.28"
+# mongodb is version-split by channel, so it is appended to WINDOWS_PECL in the
+# per-channel case block below rather than listed here:
+#   stable 2.5.10 — Windows DLLs exist for 8.1–8.6 (8.6 = vs18).
+#   legacy 1.20.1 — the LAST release supporting PHP 7.4/8.0 (1.21.x and every 2.x
+#                   declare min PHP 8.1); DLLs exist for 7.4–8.4. Keep in step with
+#                   the legacy Unix pin hardcoded in apply-legacy-libxml-patch.sh.
+# Re-verify DLL availability per minor on a bump (same LOUD-WARN semantics). The
+# base assignment above is unconditional, so re-sourcing this file never
+# double-appends.
 
 # imagick is handled separately from WINDOWS_PECL because it is not a single DLL.
 # Its PECL zip ships php_imagick.dll AND ImageMagick's own runtime (~160 CORE_RL_*,
@@ -163,6 +182,7 @@ case "$CHANNEL" in
     EXTENSIONS="$STABLE_EXTENSIONS"
     MANIFEST_NAME="php.json"
     WINDOWS_MANIFEST_NAME="php-windows.json"
+    WINDOWS_PECL="$WINDOWS_PECL mongodb:2.5.10"
     SPC_GEN=3; SPC_REF="$SPC_REF_V3"
     ;;
   legacy)
@@ -170,6 +190,7 @@ case "$CHANNEL" in
     EXTENSIONS="$LEGACY_EXTENSIONS"
     MANIFEST_NAME="php-legacy.json"
     WINDOWS_MANIFEST_NAME="php-windows-legacy.json"
+    WINDOWS_PECL="$WINDOWS_PECL mongodb:1.20.1"   # pinned: 2.x/1.21+ need PHP 8.1+
     SPC_GEN=2; SPC_REF="$SPC_REF_V2"
     ;;
   *) echo "FATAL: unknown CHANNEL '$CHANNEL' (want: stable|legacy)" >&2; exit 1 ;;
@@ -196,7 +217,8 @@ WINDOWS_MANIFEST_SIG_NAME="$WINDOWS_MANIFEST_NAME.minisig" # windows manifest (b
 #                      2026-11-20) has `#error "require PHP version 8.5 or earlier"`.
 #                      swoole-hook-mysql depends on it, so both go. Re-add when a
 #                      swoole release supports 8.6 (stable channel, spc v3).
-# So: 7.4 drops opcache+protobuf; 8.0 drops protobuf; 8.1 keeps everything. (opcache
+# So: 7.4 drops opcache+protobuf; 8.0 drops protobuf; 8.1 keeps everything. mongodb
+# is kept on all legacy minors via its 1.20.1 source pin — no drop here. (opcache
 # and protobuf are the only LEGACY_EXTENSIONS with a throwing spc *validate()* gate
 # — verified by sweeping src/SPC/builder/extension/*.php; the 8.0 protobuf drop is
 # a *compile* incompatibility found in CI, not a validate() gate.)

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# LEGACY CHANNEL ONLY — pin the libxml2 + libxslt pair to the 2.13-era generation.
+# LEGACY CHANNEL ONLY — the legacy config/source.json pins: the libxml2 + libxslt
+# pair (2.13-era generation) AND the mongodb driver (1.20.1).
 #
 # Two coupled version pins (plus a tags-pagination tweak that keeps the libxml2
 # pin reachable), applied to config/source.json in the cloned spc checkout BEFORE
@@ -28,7 +29,18 @@
 # to keep ONE uniform legacy recipe (cf. the legacy cflags patch). Stable is
 # untouched and stays on the latest libxml2/libxslt.
 #
-# Both pins are idempotent (a second run sees the narrowed selector and no-ops)
+#   mongodb -> 1.20.1 (PECL tarball)
+#     spc 2.8.5 sources mongodb via `ghrel` (newest GitHub release), which today is
+#     2.5.10 — its config.m4 hard-errors below PHP 8.1 (as do 1.21.x and every 2.x).
+#     1.20.1 is the last release supporting 7.4/8.0. v2's ghrel reads ONE page of
+#     30 releases with no query support, and upstream ships 2.5.x/2.1.x/1.21.x
+#     weekly, so 1.20.1 is unreachable that way — the source is switched to a
+#     `url` entry for the PECL tarball (the way spc already sources msgpack).
+#     Applied channel-wide (8.1 included) for one uniform recipe. Keep in step with
+#     the legacy WINDOWS_PECL mongodb entry in config.sh. Drop this pin when legacy
+#     loses 7.4/8.0.
+#
+# All pins are idempotent (a second run sees the narrowed selector and no-ops)
 # and FAIL if the field is missing or unexpectedly shaped — an spc change to how
 # either library is sourced must be caught, not silently skipped (§3 curl-patch
 # discipline). Re-verify on every SPC_REF bump.
@@ -96,3 +108,25 @@ set_field '.libxml2.query' '?per_page=100' 'libxml2 tags per_page=100 (keep 2.13
 
 # libxslt: narrow the filelist `regex` so only libxslt-1.1.43.tar.xz matches.
 pin_field '.libxslt.regex' '/href="(?<file>libxslt-(?<version>1\.1\.43)\.tar\.xz)"/' '*libxslt-*' 'libxslt -> 1.1.43 (libxml2 2.13-compatible)'
+
+# mongodb: switch the ghrel source to the pinned PECL tarball (see header).
+MONGODB_VER="1.20.1"   # keep in step with the legacy WINDOWS_PECL mongodb entry in config.sh
+pin_mongodb() {
+  local url="https://pecl.php.net/get/mongodb-${MONGODB_VER}.tgz" type cur tmp
+  type="$(jq -r '.mongodb.type // empty' "$target")"
+  cur="$(jq -r '.mongodb.url // empty' "$target")"
+  if [ "$type" = "url" ] && [ "$cur" = "$url" ]; then
+    echo "legacy mongodb pin: already pinned."
+    return 0
+  fi
+  [ "$type" = "ghrel" ] && [ "$(jq -r '.mongodb.repo // empty' "$target")" = "mongodb/mongo-php-driver" ] || {
+    echo "FATAL: unexpected .mongodb source (type '${type:-<absent>}') in $target — re-verify legacy mongodb pin for SPC_REF"; exit 1; }
+  tmp="$(mktemp)"
+  jq --arg u "$url" --arg f "mongodb-${MONGODB_VER}.tgz" \
+    '.mongodb = {type:"url", url:$u, filename:$f, path:.mongodb.path, license:.mongodb.license}' "$target" > "$tmp"
+  [ "$(jq -r '.mongodb.url' "$tmp")" = "$url" ] && [ "$(jq -r '.mongodb.path' "$tmp")" = "php-src/ext/mongodb" ] || {
+    rm -f "$tmp"; echo "FATAL: legacy mongodb pin failed to rewrite .mongodb in $target"; exit 1; }
+  mv "$tmp" "$target"
+  echo "legacy mongodb pin: mongodb -> ${MONGODB_VER} (ghrel -> $url)."
+}
+pin_mongodb

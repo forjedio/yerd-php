@@ -105,8 +105,9 @@ Three groups make up the extension set on Windows:
    sync.
 
 3. **PECL, added by us.** The official build does not bundle PECL extensions.
-   `WINDOWS_PECL` in `config.sh` pins the ones yerd wants (redis, apcu, and the
-   igbinary and msgpack serializers) by version. We download the prebuilt NTS x64
+   `WINDOWS_PECL` in `config.sh` pins the ones yerd wants (redis, apcu, mongodb,
+   and the igbinary and msgpack serializers) by version. mongodb is pinned per
+   channel (2.5.10 on stable, 1.20.1 on legacy), because 2.x needs PHP 8.1+. We download the prebuilt NTS x64
    DLL for each, drop it into `ext/`, and enable it. This step is best-effort: if
    a pinned version has no Windows DLL for a given minor and VS toolset, we log a
    warning and continue, because the core bundle is already complete without it.
